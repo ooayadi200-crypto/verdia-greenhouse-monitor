@@ -8,7 +8,14 @@ import { config } from './config.js';
 pg.types.setTypeParser(20, (v) => Number(v));
 pg.types.setTypeParser(1700, (v) => Number(v));
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: config.dbPoolMax });
+export const pool = new pg.Pool({
+  connectionString: config.databaseUrl,
+  max: config.dbPoolMax,
+  // Fail loudly instead of hanging if the pool is ever exhausted, and never let a forgotten
+  // transaction hold locks for long.
+  connectionTimeoutMillis: 10_000,
+  idle_in_transaction_session_timeout: 60_000,
+});
 pool.on('error', (err) => console.error('[db] idle client error', err.message));
 
 export type Db = { query: (text: string, params?: unknown[]) => Promise<pg.QueryResult<any>> };
@@ -24,19 +31,46 @@ export async function exec(text: string, params: unknown[] = [], db: Db = pool):
   return (await db.query(text, params)).rowCount ?? 0;
 }
 
+type TxClient = pg.PoolClient & { afterCommit?: Array<() => unknown> };
+
+/**
+ * Runs `fn` in a transaction. IMPORTANT: code running inside must use the client it is given and
+ * never the shared pool - taking a second connection while holding one deadlocks the pool as soon
+ * as `max` transactions do it at once. Side effects that need the pool (or that must only happen
+ * if the data really was saved, such as live events) are registered with onCommit().
+ */
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+  const client: TxClient = await pool.connect();
+  client.afterCommit = [];
+  let out: T;
   try {
     await client.query('BEGIN');
-    const out = await fn(client);
+    out = await fn(client);
     await client.query('COMMIT');
-    return out;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
-    throw err;
-  } finally {
+    client.afterCommit = undefined;
     client.release();
+    throw err;
   }
+  const hooks = client.afterCommit;
+  client.afterCommit = undefined;
+  client.release();
+  for (const hook of hooks) {
+    try {
+      await hook();
+    } catch (err) {
+      console.error('[db] after-commit hook failed', (err as Error).message);
+    }
+  }
+  return out;
+}
+
+/** Defers `fn` until the surrounding transaction has committed; runs it right away outside one. */
+export function onCommit(db: Db, fn: () => unknown): void {
+  const queue = (db as TxClient).afterCommit;
+  if (queue) queue.push(fn);
+  else Promise.resolve().then(fn).catch((err) => console.error('[db] deferred action failed', (err as Error).message));
 }
 
 function migrationsDir(): string {

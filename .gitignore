@@ -14,3 +14,7 @@ deploy/certs/*
 .DS_Store
 .simulator.json
 .demo-credentials.json
+server.log
+simulator.log
+web/test-results/
+web/.locales-check.mjs

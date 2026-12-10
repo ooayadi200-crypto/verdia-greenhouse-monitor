@@ -156,7 +156,7 @@ async function insertHistory(sensorId: string, greenhouseId: string, times: Date
      SELECT sensor_id, date_trunc('hour', recorded_at), $2, count(*), sum(value), min(value), max(value)
        FROM measurements WHERE sensor_id = $1 GROUP BY 1, 2`, [sensorId, greenhouseId]);
   await exec(
-    `UPDATE sensors SET last_value = $2, last_recorded_at = $3, last_received_at = $3, last_quality = 'good' WHERE id = $1`,
+    `UPDATE sensors SET last_value = $2, last_recorded_at = $3, last_received_at = now(), last_quality = 'good' WHERE id = $1`,
     [sensorId, values[values.length - 1], times[times.length - 1]]);
 }
 

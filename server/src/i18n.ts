@@ -24,7 +24,7 @@ const titles: Record<string, Record<Locale, string>> = {
   device_offline: { en: 'Device {device} is offline', fr: 'Appareil {device} hors ligne', ar: 'الجهاز {device} غير متصل' },
   low_battery: { en: 'Low battery on {device}', fr: 'Batterie faible sur {device}', ar: 'بطارية منخفضة في {device}' },
   missing_data: { en: 'No data from {metric} sensor on {device}', fr: 'Aucune donnée du capteur {metric} sur {device}', ar: 'لا توجد بيانات من مستشعر {metric} في {device}' },
-  invalid_data: { en: 'Invalid readings from {device}', fr: 'Mesures invalides de {device}', ar: 'قراءات غير صالحة من {device}' },
+  invalid_data: { en: 'Invalid {metric} readings from {device}', fr: 'Mesures invalides ({metric}) de {device}', ar: 'قراءات غير صالحة ({metric}) من {device}' },
 };
 
 const prefixes: Record<string, Record<Locale, string>> = {

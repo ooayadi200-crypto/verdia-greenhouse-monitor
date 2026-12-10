@@ -6,8 +6,6 @@ import { conflictOn, idParam, optText, parse, text, timezone, uuid } from '../ht
 import { badRequest, notFound } from '../util.js';
 import { listGreenhouses } from '../services/reports.js';
 import { metricTypes } from '../services/ingest.js';
-import { activeThreshold } from '../services/alerts.js';
-import { pool } from '../db.js';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const dim = z.number().positive().max(100000).nullish();
@@ -90,13 +88,6 @@ export async function assetRoutes(app: FastifyInstance) {
     const id = idParam(req);
     const [greenhouse] = await listGreenhouses(req.user!, { id, includeArchived: true });
     if (!greenhouse) throw notFound('Greenhouse');
-    const now = new Date();
-    // Attach the limits currently in force to each reading so the UI can draw them.
-    const readings = [];
-    for (const r of greenhouse.readings) {
-      const t = await activeThreshold(pool, id, r.metric, now);
-      readings.push({ ...r, limits: t ? { warnMin: t.warn_min, warnMax: t.warn_max, critMin: t.crit_min, critMax: t.crit_max } : null });
-    }
     const devices = await q(
       `SELECT id, device_uid, name, model, status, is_online, last_seen_at, last_battery_pct, last_rssi_dbm, report_interval_s
          FROM devices WHERE greenhouse_id = $1 AND archived_at IS NULL ORDER BY name`, [id]);
@@ -104,7 +95,7 @@ export async function assetRoutes(app: FastifyInstance) {
       `SELECT a.id, a.kind, a.metric_key, a.severity, a.status, a.opened_at, a.last_value, a.limit_value, d.name AS device_name
          FROM alerts a LEFT JOIN devices d ON d.id = a.device_id
         WHERE a.greenhouse_id = $1 AND a.status <> 'resolved' ORDER BY (a.severity = 'critical') DESC, a.opened_at DESC`, [id]);
-    return { greenhouse: { ...greenhouse, readings }, devices, alerts };
+    return { greenhouse, devices, alerts };
   });
 
   const ghBody = z.object({

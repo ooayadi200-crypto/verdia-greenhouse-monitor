@@ -214,6 +214,24 @@ describe('measurement ingestion', () => {
     expect((await sensorOf(dev.id, 'air_temperature')).greenhouse_id).toBe(greenhouseId);
   });
 
+  it('handles many devices reporting at the same instant without exhausting the connection pool', async () => {
+    // Regression test: 30 simultaneous first-time reports (more than the pool size of 10), each
+    // crossing a threshold so the alert path runs too. Previously this deadlocked the pool.
+    const { client } = await newOrg(app);
+    const devices = [];
+    for (let i = 0; i < 30; i++) {
+      const { greenhouseId } = await addGreenhouse(client);
+      await setThreshold(client, greenhouseId, { metricKey: 'air_temperature', warnMax: 28 });
+      devices.push({ greenhouseId, dev: await addDevice(client, greenhouseId) });
+    }
+    const results = await Promise.all(devices.map(({ dev }) =>
+      send(app, dev, { readings: [{ metric: 'air_temperature', value: 31 }, { metric: 'humidity', value: 60 }], battery: 80 })));
+    expect(results.map((r) => r.status)).toEqual(Array(30).fill(202));
+    expect(results.every((r) => r.body.accepted === 3)).toBe(true);
+    expect((await client.get('/alerts?limit=100')).body.total).toBe(30);
+    expect((await client.get('/dashboard')).status).toBe(200);     // the pool is still usable afterwards
+  }, 60_000);
+
   it('records heartbeats', async () => {
     const { client } = await newOrg(app);
     const dev = await addDevice(client, null);

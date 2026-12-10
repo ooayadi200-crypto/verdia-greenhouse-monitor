@@ -1,4 +1,4 @@
-import { exec, q, q1, type Db, pool } from '../db.js';
+import { exec, onCommit, q, q1, type Db, pool } from '../db.js';
 import { publish } from '../bus.js';
 import { farmOfGreenhouse, type AuthUser } from '../auth.js';
 import { HttpError, notFound } from '../util.js';
@@ -88,7 +88,7 @@ export async function openAlert(db: Db, a: OpenAlertInput): Promise<Effect[]> {
         WHERE id = $1`, [existing.id, a.severity, a.value ?? null, a.limit ?? null], db);
     if (existing.severity !== a.severity) {
       await addEvent(db, existing.id, a.orgId, 'severity_changed', null, { from: existing.severity, to: a.severity, value: a.value });
-      await announce(a.orgId, a.greenhouseId, existing.id, 'updated');
+      announce(db, a.orgId, a.greenhouseId, existing.id, 'updated');
       // Only a worsening condition deserves a fresh notification.
       return a.severity === 'critical' ? [{ alertId: existing.id, kind: 'alert' }] : [];
     }
@@ -104,7 +104,7 @@ export async function openAlert(db: Db, a: OpenAlertInput): Promise<Effect[]> {
      a.value ?? null, a.limit ?? null, a.firstAbnormalAt ?? null, a.channels, a.reminderMinutes, a.escalateAfterMinutes], db);
   if (!row) return []; // lost a race with a concurrent identical alert: nothing to do
   await addEvent(db, row.id, a.orgId, 'opened', null, { severity: a.severity, value: a.value, limit: a.limit });
-  await announce(a.orgId, a.greenhouseId, row.id, 'opened');
+  announce(db, a.orgId, a.greenhouseId, row.id, 'opened');
   return [{ alertId: row.id, kind: 'alert' }];
 }
 
@@ -118,7 +118,7 @@ export async function resolveByKeys(db: Db, keys: string[], value?: number | nul
   const effects: Effect[] = [];
   for (const r of rows) {
     await addEvent(db, r.id, r.org_id, 'recovered', null, { value });
-    await announce(r.org_id, r.greenhouse_id, r.id, 'resolved');
+    announce(db, r.org_id, r.greenhouse_id, r.id, 'resolved');
     effects.push({ alertId: r.id, kind: 'recovery' });
   }
   return effects;
@@ -128,8 +128,10 @@ async function addEvent(db: Db, alertId: string, orgId: string, type: string, us
   await exec('INSERT INTO alert_events (alert_id, org_id, type, user_id, data) VALUES ($1,$2,$3,$4,$5)',
     [alertId, orgId, type, userId, JSON.stringify(data)], db);
 }
-async function announce(orgId: string, greenhouseId: string | null | undefined, alertId: string, change: string) {
-  publish({ type: 'alert', orgId, farmId: await farmOfGreenhouse(greenhouseId), alertId, greenhouseId: greenhouseId ?? null, change });
+/** Tells connected browsers about an alert change - only once the change is committed. */
+function announce(db: Db, orgId: string, greenhouseId: string | null | undefined, alertId: string, change: string) {
+  onCommit(db, async () =>
+    publish({ type: 'alert', orgId, farmId: await farmOfGreenhouse(greenhouseId), alertId, greenhouseId: greenhouseId ?? null, change }));
 }
 
 export interface SensorRef { id: string; org_id: string; greenhouse_id: string | null; device_id: string | null; metric_key: string }
@@ -261,7 +263,7 @@ export async function runPeriodicChecks(db: Db): Promise<Effect[]> {
   for (const d of wentOffline) {
     await exec(`INSERT INTO device_connection_events (org_id, device_id, event, reason) VALUES ($1,$2,'offline','no data received')`,
       [d.org_id, d.id], db);
-    publish({ type: 'device', orgId: d.org_id, farmId: await farmOfGreenhouse(d.greenhouse_id), deviceId: d.id, online: false });
+    onCommit(db, async () => publish({ type: 'device', orgId: d.org_id, farmId: await farmOfGreenhouse(d.greenhouse_id), deviceId: d.id, online: false }));
     if (d.enabled && d.status === 'active' && !d.archived_at) {
       effects.push(...(await openAlert(db, {
         orgId: d.org_id, greenhouseId: d.greenhouse_id, deviceId: d.id, kind: 'device_offline', severity: d.severity,
@@ -281,6 +283,10 @@ export async function runPeriodicChecks(db: Db): Promise<Effect[]> {
       WHERE s.is_active AND NOT s.is_derived AND d.is_online AND d.status = 'active' AND d.archived_at IS NULL
         AND s.last_received_at IS NOT NULL
         AND s.last_received_at < now() - make_interval(secs => GREATEST(
+              d.report_interval_s * COALESCE((r.params->>'missed_intervals')::int, 5),
+              COALESCE((r.params->>'min_seconds')::int, 300)))
+        -- ...and the node itself has been heard from well after that sensor's last reading
+        AND d.last_seen_at > s.last_received_at + make_interval(secs => GREATEST(
               d.report_interval_s * COALESCE((r.params->>'missed_intervals')::int, 5),
               COALESCE((r.params->>'min_seconds')::int, 300)))
         AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.dedupe_key = 'missing:' || s.id AND a.status <> 'resolved')`, [], db);
@@ -311,7 +317,7 @@ export async function runPeriodicChecks(db: Db): Promise<Effect[]> {
       RETURNING id, org_id, greenhouse_id`, [], db);
   for (const a of escalated) {
     await addEvent(db, a.id, a.org_id, 'escalated', null, {});
-    await announce(a.org_id, a.greenhouse_id, a.id, 'escalated');
+    announce(db, a.org_id, a.greenhouse_id, a.id, 'escalated');
     effects.push({ alertId: a.id, kind: 'escalation' });
   }
   return effects;
@@ -343,7 +349,7 @@ export async function acknowledgeAlert(user: AuthUser, alertId: string, note?: s
   await exec(`UPDATE alerts SET status = 'acknowledged', acknowledged_at = now(), acknowledged_by = $2, ack_note = $3 WHERE id = $1 AND status = 'open'`,
     [alertId, user.id, note ?? null]);
   await addEvent(pool, alertId, user.orgId, 'acknowledged', user.id, { note });
-  await announce(user.orgId, a.greenhouse_id, alertId, 'acknowledged');
+  announce(pool, user.orgId, a.greenhouse_id, alertId, 'acknowledged');
 }
 
 export async function resolveAlert(user: AuthUser, alertId: string, note?: string) {
@@ -352,5 +358,5 @@ export async function resolveAlert(user: AuthUser, alertId: string, note?: strin
   await exec(`UPDATE alerts SET status = 'resolved', resolved_at = now(), resolved_by = $2, resolution = 'manual', resolution_note = $3
                WHERE id = $1 AND status <> 'resolved'`, [alertId, user.id, note ?? null]);
   await addEvent(pool, alertId, user.orgId, 'resolved', user.id, { note });
-  await announce(user.orgId, a.greenhouse_id, alertId, 'resolved');
+  announce(pool, user.orgId, a.greenhouse_id, alertId, 'resolved');
 }

@@ -1,4 +1,4 @@
-import { exec, q, q1, tx, type Db } from '../db.js';
+import { exec, onCommit, q, q1, tx, type Db } from '../db.js';
 import { publish } from '../bus.js';
 import { farmOfGreenhouse } from '../auth.js';
 import { parseTimestamp, safeEqualHex, sha256 } from '../util.js';
@@ -77,7 +77,7 @@ export async function touchDevice(db: Db, device: DeviceRow, transport: Transpor
   if (prev && !prev.is_online) {
     await exec(`INSERT INTO device_connection_events (org_id, device_id, event, transport) VALUES ($1,$2,'online',$3)`,
       [device.org_id, device.id, transport], db);
-    publish({ type: 'device', orgId: device.org_id, farmId: await farmOfGreenhouse(device.greenhouse_id), deviceId: device.id, online: true });
+    onCommit(db, async () => publish({ type: 'device', orgId: device.org_id, farmId: await farmOfGreenhouse(device.greenhouse_id), deviceId: device.id, online: true }));
     return resolveByKeys(db, [`offline:${device.id}`]);
   }
   return [];
@@ -134,10 +134,9 @@ async function storeValue(
 
   if (current) {
     effects.push(...(await evaluateThreshold(db, sensor, value, at)));
-    publish({
-      type: 'measurement', orgId: sensor.org_id, farmId: await farmOfGreenhouse(sensor.greenhouse_id), sensorId: sensor.id,
-      greenhouseId: sensor.greenhouse_id, metric: sensor.metric_key, value, recordedAt: at.toISOString(),
-    });
+    const event = { orgId: sensor.org_id as string, greenhouseId: sensor.greenhouse_id as string | null, sensorId: sensor.id as string, metric: sensor.metric_key as string };
+    // Browsers are told only after the measurement is committed, so a refetch always sees it.
+    onCommit(db, async () => publish({ type: 'measurement', ...event, farmId: await farmOfGreenhouse(event.greenhouseId), value, recordedAt: at.toISOString() }));
   }
   return { stored: true, current };
 }

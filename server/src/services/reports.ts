@@ -31,15 +31,35 @@ export async function listGreenhouses(user: AuthUser, opts: { farmId?: string; i
         AND ($5::boolean OR (g.archived_at IS NULL AND f.archived_at IS NULL))
       ORDER BY f.name, g.name`,
     [user.orgId, user.farmIds, opts.farmId ?? null, opts.id ?? null, Boolean(opts.includeArchived)]);
-  return rows.map((g) => ({ ...g, status: statusOf(g) }));
+  // Attach the limits in force right now (growth stage + day/night aware) to every reading, in one query.
+  const limits = rows.length === 0 ? [] : await q(
+    `SELECT DISTINCT ON (t.greenhouse_id, t.metric_key) t.greenhouse_id, t.metric_key, t.warn_min, t.warn_max, t.crit_min, t.crit_max
+       FROM thresholds t
+       JOIN greenhouses g ON g.id = t.greenhouse_id
+       JOIN farms f ON f.id = g.farm_id
+       CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE f.timezone)::time AS lt) x
+       CROSS JOIN LATERAL (SELECT CASE WHEN g.day_start <= g.day_end THEN x.lt >= g.day_start AND x.lt < g.day_end
+                                       ELSE x.lt >= g.day_start OR x.lt < g.day_end END AS is_day) dn
+      WHERE t.greenhouse_id = ANY($1::uuid[]) AND t.enabled
+        AND (t.growth_stage IS NULL OR t.growth_stage = g.growth_stage)
+        AND (t.profile = 'all' OR t.profile = CASE WHEN dn.is_day THEN 'day' ELSE 'night' END)
+      ORDER BY t.greenhouse_id, t.metric_key, (t.growth_stage IS NOT NULL) DESC, (t.profile <> 'all') DESC`,
+    [rows.map((g) => g.id)]);
+  const limitMap = new Map(limits.map((l) => [`${l.greenhouse_id}:${l.metric_key}`, { warnMin: l.warn_min, warnMax: l.warn_max, critMin: l.crit_min, critMax: l.crit_max }]));
+  return rows.map((g) => ({
+    ...g,
+    readings: g.readings.map((r: any) => ({ ...r, limits: limitMap.get(`${g.id}:${r.metric}`) ?? null })),
+    status: statusOf(g),
+  }));
 }
 
 function statusOf(g: any): GreenhouseStatus {
   const levels: string[] = g.readings.map((r: any) => r.level);
   if (g.critical_alerts > 0 || levels.some((l) => l.startsWith('crit'))) return 'critical';
   if (g.warning_alerts > 0 || levels.some((l) => l.startsWith('warn'))) return 'warning';
-  if (g.devices > 0 && g.devices_online === 0) return 'offline';
+  // Never received anything (new greenhouse, or nodes registered but not yet switched on).
   if (g.readings.every((r: any) => r.value === null)) return 'no_data';
+  if (g.devices > 0 && g.devices_online === 0) return 'offline';
   return 'normal';
 }
 
