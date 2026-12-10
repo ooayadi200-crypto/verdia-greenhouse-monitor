@@ -190,10 +190,14 @@ export async function statistics(user: AuthUser, greenhouseIds: string[], metric
       const cap = Math.max(s.report_interval_s * 3, 900);
       const L = (t: any, k: string) => (t ? t[k] : null);
       outside = await q1(
-        `WITH m AS (
-           SELECT value, recorded_at,
-                  LEAST(EXTRACT(EPOCH FROM lead(recorded_at) OVER (ORDER BY recorded_at) - recorded_at), $4)::float8 AS dur
+        `WITH raw AS (
+           SELECT value, recorded_at, lead(recorded_at) OVER (ORDER BY recorded_at) AS next_at
              FROM measurements WHERE sensor_id = $1 AND recorded_at >= $2 AND recorded_at < $3
+         ), m AS (
+           -- The last reading has no successor: its duration is unknown and is left out (LEAST() would ignore the NULL).
+           SELECT value, recorded_at,
+                  CASE WHEN next_at IS NULL THEN NULL ELSE LEAST(EXTRACT(EPOCH FROM next_at - recorded_at), $4)::float8 END AS dur
+             FROM raw
          ), c AS (
            SELECT m.*, CASE WHEN $5::time <= $6::time THEN lt >= $5::time AND lt < $6::time ELSE lt >= $5::time OR lt < $6::time END AS is_day
              FROM m CROSS JOIN LATERAL (SELECT (m.recorded_at AT TIME ZONE $7)::time AS lt) x
