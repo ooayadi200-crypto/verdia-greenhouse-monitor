@@ -1,0 +1,50 @@
+# Verdia - local / single-host deployment.
+#   Development:  docker compose up -d db          (database only; run the app with npm)
+#   Full stack:   docker compose --profile app up -d --build
+name: verdia
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: verdia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-verdia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-verdia}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55610}:5432"   # bound to localhost only
+    volumes:
+      - verdia_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-verdia} -d ${POSTGRES_DB:-verdia}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    profiles: ["app"]
+    build: .
+    container_name: verdia-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4100
+      DATABASE_URL: postgres://${POSTGRES_USER:-verdia}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-verdia}
+    ports:
+      - "${APP_PORT:-4100}:4100"
+      - "${MQTT_TLS_PORT:-8883}:8883"
+    volumes:
+      - ./deploy/certs:/certs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  verdia_pgdata:

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.npm-cache/
+*.log
+coverage/
+test-results/
+playwright-report/
+backups/
+deploy/certs/*
+!deploy/certs/.gitkeep
+.DS_Store
+.simulator.json
+.demo-credentials.json

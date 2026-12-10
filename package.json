@@ -1,0 +1,22 @@
+{
+  "name": "verdia-greenhouse-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verdia - multi-tenant smart greenhouse monitoring platform",
+  "workspaces": ["server", "web"],
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "migrate": "npm run migrate -w server",
+    "seed": "npm run seed -w server",
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "simulate": "npm run simulate -w server --",
+    "build": "npm run build -w web && npm run build -w server",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm run test -w server",
+    "test:e2e": "npm run test:e2e -w web"
+  }
+}
