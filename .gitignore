@@ -18,3 +18,4 @@ server.log
 simulator.log
 web/test-results/
 web/.locales-check.mjs
+firmware/esp32/verdia_node/secrets.h

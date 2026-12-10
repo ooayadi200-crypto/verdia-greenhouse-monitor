@@ -1,11 +1,16 @@
 import { config } from './config.js';
-import { migrate, pool } from './db.js';
+import { migrate, pool, waitForDatabase } from './db.js';
 import { buildApp } from './app.js';
 import { loadRoles } from './auth.js';
 import { startWorker } from './services/worker.js';
 import { startMqtt } from './services/mqtt.js';
 
+// A lost database connection must never take the process down: requests fail with an error,
+// the pool reconnects, and the background worker simply retries on its next tick.
+process.on('unhandledRejection', (reason) => console.error('[process] unhandled rejection:', reason));
+
 async function main() {
+  await waitForDatabase((m) => console.log(`[startup] ${m}`));
   if (process.env.AUTO_MIGRATE !== 'false') {
     const applied = await migrate((m) => console.log(`[migrate] ${m}`));
     if (applied.length === 0) console.log('[migrate] database schema is up to date');

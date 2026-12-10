@@ -42,6 +42,10 @@ type TxClient = pg.PoolClient & { afterCommit?: Array<() => unknown> };
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const client: TxClient = await pool.connect();
   client.afterCommit = [];
+  // A checked-out client that loses its connection emits 'error'; without a listener Node would
+  // crash the whole process. The failing query rejects anyway, so the error is only logged here.
+  const onError = (err: Error) => console.error('[db] connection lost during a transaction:', err.message);
+  client.on('error', onError);
   let out: T;
   try {
     await client.query('BEGIN');
@@ -50,11 +54,14 @@ export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     client.afterCommit = undefined;
-    client.release();
+    client.off('error', onError);
+    // Hand a broken connection back as "destroy me" so the pool replaces it.
+    client.release(isConnectionError(err) ? (err as Error) : undefined);
     throw err;
   }
   const hooks = client.afterCommit;
   client.afterCommit = undefined;
+  client.off('error', onError);
   client.release();
   for (const hook of hooks) {
     try {
@@ -64,6 +71,26 @@ export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
     }
   }
   return out;
+}
+
+export function isConnectionError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string };
+  return ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', '57P01', '57P02', '57P03', '08006', '08003', '08001'].includes(e?.code ?? '')
+    || /Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error/i.test(e?.message ?? '');
+}
+
+/** Waits for the database at start-up instead of exiting (containers often start before their database is ready). */
+export async function waitForDatabase(log: (msg: string) => void, attempts = 30, delayMs = 2000): Promise<void> {
+  for (let i = 1; ; i++) {
+    try {
+      await pool.query('SELECT 1');
+      return;
+    } catch (err) {
+      if (i >= attempts) throw err;
+      log(`database not reachable yet (${(err as any).code || (err as Error).message || 'connection failed'}); retry ${i}/${attempts - 1}`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
 }
 
 /** Defers `fn` until the surrounding transaction has committed; runs it right away outside one. */

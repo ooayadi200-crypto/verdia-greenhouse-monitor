@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { q1 } from './db.js';
+import { isConnectionError, q1 } from './db.js';
 import { HttpError } from './util.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
@@ -58,6 +58,11 @@ export async function buildApp(opts: { rateLimit?: boolean } = {}): Promise<Fast
       return reply.code(err.status).send({ error: { code: err.code, message: err.message, details: err.details } });
     }
     const status = typeof err.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+    if (status === 500 && isConnectionError(err)) {
+      req.log.error({ err: err.message }, 'database unavailable');
+      return reply.code(503).header('retry-after', '10')
+        .send({ error: { code: 'service_unavailable', message: 'The service is temporarily unavailable. Please try again in a moment.' } });
+    }
     if (status === 500) {
       req.log.error({ err }, 'unhandled error');
       return reply.code(500).send({ error: { code: 'internal_error', message: 'Something went wrong on our side. Please try again.' } });
