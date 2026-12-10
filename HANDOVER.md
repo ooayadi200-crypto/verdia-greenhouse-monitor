@@ -3,9 +3,9 @@
 ## Where things stand
 
 The application is built and was running locally with live simulated sensors. All automated
-tests passed on the revision before the last code change. Then the development machine's Docker
-storage filled up and went read-only, which stopped the database. **The application cannot run
-on this machine again until Docker is repaired** (first item below).
+tests passed on the revision before the last code change. Then drive F:, which holds Docker's virtual disk, filled up; Docker went read-only and now does
+not start, so the database is unavailable. **The application cannot run on this machine again
+until space is freed on F:** (first item below). It can run on any other machine with Docker.
 
 | Deliverable | State |
 |---|---|
@@ -25,20 +25,21 @@ on this machine again until Docker is repaired** (first item below).
 
 ## Needs a human
 
-### 1. Repair Docker on this machine (blocks everything else)
+### 1. Free space on drive F: (blocks running the app locally)
 
-Docker Desktop's virtual disk is full and read-only. This affects every container on the
-machine, not only this project.
+Root cause, confirmed on 2026-12-11: Docker Desktop keeps its virtual disk in
+`F:\DockerData\DockerDesktopWSL`, and drive F: is 100 % full (18 MB free). The disk file cannot
+grow, so Docker's storage first went read-only and, after a restart, Docker Desktop no longer
+starts at all (its storage engine crashes with a bus error). Every container on the machine is
+down, not only this project's.
 
-1. Restart Docker Desktop.
-2. Free space. Docker reported about 69 GB reclaimable in unused volumes and 14 GB in build
-   cache, **belonging to other projects**. Decide what can go, for example
-   `docker builder prune` (build cache only, safe to regenerate) and, after checking the list,
-   `docker volume ls` / `docker volume rm` for volumes no longer needed. Do not run
-   `docker volume prune` blindly: it deletes data.
-3. Check the other projects' databases start cleanly.
+1. **Do not choose "Reset to factory defaults"** in Docker's error dialog: it erases every
+   container and volume on the machine. Choose Quit.
+2. Free several GB on F: (10 GB or more for headroom). Everything there belongs to other
+   projects (backups, Android emulator images, package stores, downloads, recycle bin).
+3. Start Docker Desktop and check the other projects' databases start cleanly.
 
-Nothing was deleted by this project.
+Nothing on F: was deleted by this project.
 
 ### 2. Bring the application back and re-run the tests
 

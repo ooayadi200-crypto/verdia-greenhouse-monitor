@@ -25,6 +25,17 @@ Still outstanding: the **browser tests have not been re-run on the final revisio
 run them, and the local database is still down), there is still no automated test for
 database-loss recovery itself, and the container image is still unbuilt.
 
+### Update, 2026-12-11 (later): quick check without Docker
+
+Docker could not be used (see "Incident"), so only the checks that need no database were run
+locally on the current revision: server and web type checks passed, translations 493 / 493,
+production build succeeded, and the built server started and waited for the database
+(`ECONNREFUSED`, retrying) instead of crashing. The full backend suite for this revision runs on
+GitHub (see the Actions tab). Browser tests remain not re-run on the final revision.
+
+Root cause of the incident, now confirmed: Docker's virtual disk is on drive F:, which is
+100 % full. It was not a problem inside Docker, and it was not caused by this project's data.
+
 ### Read this before trusting the table
 
 **Code changed after the last full test run, and those changes were not re-tested**, because the
