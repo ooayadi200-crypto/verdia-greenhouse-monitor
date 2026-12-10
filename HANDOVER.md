@@ -122,7 +122,7 @@ curl http://localhost:4100/readyz
 
 ## Housekeeping
 
-* Git: 3 commits on `main` plus the final documentation commit. No remote is configured.
+* Git: branch `main`, pushed to the private repository https://github.com/ooayadi200-crypto/verdia-greenhouse-monitor. CI (type check, translations, backend tests, build) runs on every push.
 * Git-ignored local files: `.env`, `.demo-credentials.json`, `.simulator.json`, `.npm-cache/`,
   `server.log`, `simulator.log`, `node_modules/`, `dist/`.
 * Resources this project created outside its folder: Docker container `verdia-postgres`, volume

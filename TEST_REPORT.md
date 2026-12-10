@@ -13,6 +13,18 @@ Microsoft Edge (for browser tests).
 | Translation coverage | 493 / 493 strings in French and in Arabic | 2026-12-11 |
 | Production build (`npm run build`) | Succeeded; the app was run from the build | 2026-12-11 |
 
+### Update, 2026-12-11: final revision tested on GitHub
+
+After the project was pushed to GitHub, the CI workflow ran on GitHub's servers against commit
+`86ee2eb` (the final code revision): type check passed, translations 493 / 493, **backend tests
+62 passed, 0 failed**, production build succeeded
+([run 48672352513](https://github.com/ooayadi200-crypto/verdia-greenhouse-monitor/actions/runs/48672352513)).
+
+So the backend changes listed below as untested have now been through the full backend suite.
+Still outstanding: the **browser tests have not been re-run on the final revision** (CI does not
+run them, and the local database is still down), there is still no automated test for
+database-loss recovery itself, and the container image is still unbuilt.
+
 ### Read this before trusting the table
 
 **Code changed after the last full test run, and those changes were not re-tested**, because the
