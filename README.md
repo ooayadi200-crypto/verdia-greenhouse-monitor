@@ -38,6 +38,17 @@ npm run build                   # builds the web app and the server
 npm start                       # http://localhost:4100
 ```
 
+### Without Docker
+
+If Docker is not available, a self-contained PostgreSQL 17 can be used instead (local use only):
+
+```bash
+cd tools/local-db && npm install && cd ../..
+node tools/local-db/start.mjs      # leave running; replaces `npm run db:up`
+```
+
+It reads the user, password and port from `.env`, so the other commands are unchanged.
+
 In a second terminal, start the simulated sensors:
 
 ```bash

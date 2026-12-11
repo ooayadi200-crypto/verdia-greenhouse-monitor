@@ -25,6 +25,21 @@ Still outstanding: the **browser tests have not been re-run on the final revisio
 run them, and the local database is still down), there is still no automated test for
 database-loss recovery itself, and the container image is still unbuilt.
 
+### Update, 2026-12-11 (latest): full local run without Docker
+
+With Docker still unusable, the application was run against a self-contained PostgreSQL 17.12
+(`tools/local-db`, no Docker): 3 migrations applied to an empty database, demo data seeded, the
+production build started, 11 simulated nodes connected over MQTT, `/readyz` reported ready, and
+the **browser suite passed 12 of 12 on the final revision**. Together with the CI run (62 backend
+tests), every automated test has now passed on the final code.
+
+Notes: this run used PostgreSQL 17, while development and CI used 16; both work. The local
+database had to be created explicitly as UTF-8, because on Windows it otherwise defaults to a
+legacy code page and the first migration fails.
+
+Still not verified: container image build, MQTT over TLS, real e-mail / SMS / Telegram / push
+delivery, ESP32 on hardware, backup restore, load.
+
 ### Update, 2026-12-11 (later): quick check without Docker
 
 Docker could not be used (see "Incident"), so only the checks that need no database were run

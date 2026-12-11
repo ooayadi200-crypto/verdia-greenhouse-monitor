@@ -1,0 +1,1 @@
+{"name":"verdia-local-db","private":true,"type":"module","description":"PostgreSQL without Docker, for local runs only","dependencies":{"embedded-postgres":"^17.12.0-beta.19"}}

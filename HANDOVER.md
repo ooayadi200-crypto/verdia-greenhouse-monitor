@@ -21,7 +21,7 @@ until space is freed on F:** (first item below). It can run on any other machine
 | Automated tests and results | TEST_REPORT.md |
 | Deployment configuration | Written; image build not verified |
 | Documentation | 10 documents plus the ESP32 guide |
-| Local URL | http://localhost:4100 — **currently down** (database unavailable) |
+| Local URL | http://localhost:4100 — running against a local PostgreSQL without Docker (`tools/local-db`) |
 
 ## Needs a human
 

@@ -101,12 +101,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .topbar .brand img { width: 28px; height: 28px; }
   .main { padding: 18px 16px calc(92px + env(safe-area-inset-bottom)); }
   .tabbar {
-    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset-inline: 0; bottom: 0; z-index: 20;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: fixed; inset-inline: 0; bottom: 0; z-index: 20;
     background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
   }
   .tab {
     position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    min-height: 60px; padding: 4px 2px; color: var(--ink-2); text-decoration: none; font-size: 0.72rem; font-weight: 500; text-align: center; line-height: 1.15;
+    min-height: 60px; padding: 4px 2px; color: var(--ink-2); text-decoration: none; font-size: 0.68rem; font-weight: 500; text-align: center; line-height: 1.15; min-width: 0; overflow: hidden; overflow-wrap: anywhere;
   }
   .tab.active { color: var(--brand); font-weight: 650; }
   :root[data-theme='dark'] .tab.active { color: var(--ink); }

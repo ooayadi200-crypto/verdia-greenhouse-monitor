@@ -19,3 +19,7 @@ simulator.log
 web/test-results/
 web/.locales-check.mjs
 firmware/esp32/verdia_node/secrets.h
+tools/local-db/node_modules/
+tools/local-db/data/
+tools/local-db/package-lock.json
+.tmp/
