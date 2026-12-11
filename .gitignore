@@ -25,3 +25,6 @@ tools/local-db/package-lock.json
 .tmp/
 .vercel
 .vercel-demo/
+
+.vercel
+.env*
