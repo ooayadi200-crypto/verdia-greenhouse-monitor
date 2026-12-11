@@ -23,3 +23,5 @@ tools/local-db/node_modules/
 tools/local-db/data/
 tools/local-db/package-lock.json
 .tmp/
+.vercel
+.vercel-demo/

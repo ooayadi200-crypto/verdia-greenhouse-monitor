@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "web/dist",
+  "functions": {
+    "api/index.mjs": { "maxDuration": 30, "memory": 1024, "includeFiles": "server/dist/vercel.mjs" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/(healthz|readyz)", "destination": "/api/index" },
+    { "source": "/((?!api/|assets/|.*\\.[a-z0-9]+$).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/(sw.js|manifest.webmanifest|index.html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ],
+  "crons": [{ "path": "/api/v1/cron/tick", "schedule": "0 5 * * *" }]
+}

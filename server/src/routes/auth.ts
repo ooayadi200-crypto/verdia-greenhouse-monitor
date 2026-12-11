@@ -96,6 +96,7 @@ export async function authRoutes(app: FastifyInstance) {
       channels: channelStatus(),
       vapidPublicKey: config.vapid.publicKey ?? null,
       appName: config.appName,
+      liveStream: config.liveStream,
     };
   });
 

@@ -14,7 +14,9 @@ import { adminRoutes } from './routes/admin.js';
 import { assetRoutes } from './routes/assets.js';
 import { deviceRoutes } from './routes/devices.js';
 import { monitoringRoutes } from './routes/monitoring.js';
-import { workerState } from './services/worker.js';
+import { maybeTick, runMaintenance, tickOnce, workerState } from './services/worker.js';
+import { dispatchPending } from './services/notify.js';
+import { safeEqualHex, sha256 } from './util.js';
 import { mqttState } from './services/mqtt.js';
 
 export async function buildApp(opts: { rateLimit?: boolean } = {}): Promise<FastifyInstance> {
@@ -91,6 +93,24 @@ export async function buildApp(opts: { rateLimit?: boolean } = {}): Promise<Fast
     }
     if (config.mqtt.enabled) checks.mqtt = mqttState;
     return reply.code(ok ? 200 : 503).send({ status: ok ? 'ready' : 'degraded', checks });
+  });
+
+  if (config.serverless) {
+    // No background worker here: run the checks when the dashboard is viewed or a sensor reports.
+    app.addHook('onRequest', async (req) => {
+      if (req.url.startsWith('/api/v1/dashboard') || req.url.startsWith('/api/v1/ingest')) await maybeTick();
+    });
+  }
+  // Scheduled job entry point (Vercel Cron or any external scheduler). Disabled unless CRON_SECRET is set.
+  app.get('/api/v1/cron/tick', async (req, reply) => {
+    const given = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
+    if (!config.cronSecret || !safeEqualHex(sha256(given), sha256(config.cronSecret))) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'Not found' } });
+    }
+    const effects = await tickOnce();
+    const dispatched = await dispatchPending(100);
+    await runMaintenance();
+    return { ok: true, alertEffects: effects, dispatched };
   });
 
   await app.register(async (api) => {

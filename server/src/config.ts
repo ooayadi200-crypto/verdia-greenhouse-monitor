@@ -27,18 +27,27 @@ const opt = (name: string) => (env[name] ? env[name] : undefined);
 const nodeEnv = str('NODE_ENV', 'development');
 const isProd = nodeEnv === 'production';
 const isTest = nodeEnv === 'test';
+// Serverless hosts (Vercel) run short-lived functions: no MQTT broker, no timers, no long-lived streams.
+const serverless = bool('SERVERLESS', Boolean(env.VERCEL));
 
 export const config = {
   nodeEnv,
   isProd,
   isTest,
+  serverless,
+  /** Server-Sent Events need a long-lived process; without them the web app refreshes periodically. */
+  liveStream: bool('LIVE_STREAM', !serverless),
+  /** Shared secret for the scheduled-job endpoint (Vercel Cron sends it as a Bearer token). */
+  cronSecret: opt('CRON_SECRET'),
+  /** Set to false behind connection poolers that reject session parameters (PgBouncer). */
+  dbSessionTimeouts: bool('DB_SESSION_TIMEOUTS', true),
   appName: str('APP_NAME', 'Verdia'),
   host: str('HOST', '0.0.0.0'),
   port: num('PORT', 4100),
   /** Public URL of the web app, used in e-mail links and push notifications. */
   appUrl: str('APP_URL', 'http://localhost:5183').replace(/\/$/, ''),
   databaseUrl: str('DATABASE_URL'),
-  dbPoolMax: num('DB_POOL_MAX', 10),
+  dbPoolMax: num('DB_POOL_MAX', serverless ? 3 : 10),
   logLevel: str('LOG_LEVEL', isTest ? 'silent' : 'info'),
   trustProxy: bool('TRUST_PROXY', isProd),
   cookieSecure: bool('COOKIE_SECURE', isProd),
@@ -48,12 +57,12 @@ export const config = {
   scryptN: num('SCRYPT_N', isTest ? 1024 : 32768),
   webDist: opt('WEB_DIST'),
   worker: {
-    enabled: bool('WORKER_ENABLED', !isTest),
+    enabled: bool('WORKER_ENABLED', !isTest && !serverless),
     intervalMs: num('WORKER_INTERVAL_MS', 15000),
     dispatchIntervalMs: num('DISPATCH_INTERVAL_MS', 5000),
   },
   mqtt: {
-    enabled: bool('MQTT_ENABLED', !isTest),
+    enabled: bool('MQTT_ENABLED', !isTest && !serverless),
     port: num('MQTT_PORT', 18830),
     /** Plain TCP listener. Disable in production and expose only the TLS listener. */
     tcpEnabled: bool('MQTT_TCP_ENABLED', !isProd),

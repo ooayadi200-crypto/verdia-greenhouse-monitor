@@ -139,6 +139,8 @@ export interface Me {
   channels: Record<string, { configured: boolean; mode: 'live' | 'simulated' }>;
   vapidPublicKey: string | null;
   appName: string;
+  /** false on serverless hosting: the app refreshes on a timer instead of receiving live events. */
+  liveStream?: boolean;
 }
 interface Session { me: Me | null; loading: boolean; refresh: () => Promise<void>; signOut: () => Promise<void>; can: (permission: string) => boolean }
 const SessionContext = createContext<Session>(null as any);
@@ -175,32 +177,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 // ───────────────────────── Live updates (Server-Sent Events) ─────────────────────────
 type LiveListener = (type: string, data: any) => void;
-interface Live { connected: boolean; subscribe: (fn: LiveListener) => () => void }
-const LiveContext = createContext<Live>({ connected: false, subscribe: () => () => undefined });
+interface Live { connected: boolean; polling: boolean; subscribe: (fn: LiveListener) => () => void }
+const LiveContext = createContext<Live>({ connected: false, polling: false, subscribe: () => () => undefined });
+const LIVE_TYPES = ['measurement', 'alert', 'device', 'notification'];
+export const POLL_SECONDS = 15;
 
-export function LiveProvider({ children }: { children: ReactNode }) {
+export function LiveProvider({ children, polling = false }: { children: ReactNode; polling?: boolean }) {
   const [connected, setConnected] = useState(false);
   const listeners = useRef(new Set<LiveListener>());
   useEffect(() => {
+    if (polling) {
+      // No event stream available: ask every screen to refresh on a timer while the tab is visible.
+      setConnected(true);
+      const timer = setInterval(() => {
+        if (document.visibilityState === 'visible') for (const type of LIVE_TYPES) listeners.current.forEach((fn) => fn(type, {}));
+      }, POLL_SECONDS * 1000);
+      return () => clearInterval(timer);
+    }
     // EventSource reconnects by itself after network drops or server restarts.
     const es = new EventSource('/api/v1/stream');
     es.addEventListener('hello', () => setConnected(true));
     es.onerror = () => setConnected(false);
-    for (const type of ['measurement', 'alert', 'device', 'notification']) {
+    for (const type of LIVE_TYPES) {
       es.addEventListener(type, (e) => {
         const data = JSON.parse((e as MessageEvent).data);
         listeners.current.forEach((fn) => fn(type, data));
       });
     }
     return () => es.close();
-  }, []);
+  }, [polling]);
   const value = useMemo<Live>(() => ({
     connected,
+    polling,
     subscribe: (fn) => { listeners.current.add(fn); return () => { listeners.current.delete(fn); }; },
-  }), [connected]);
+  }), [connected, polling]);
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
 export const useLiveStatus = () => useContext(LiveContext).connected;
+export const useLivePolling = () => useContext(LiveContext).polling;
 
 /** Calls `onChange` (throttled) when a live event of one of the given types arrives. */
 export function useLiveRefresh(types: string[], onChange: () => void, throttleMs = 2500) {

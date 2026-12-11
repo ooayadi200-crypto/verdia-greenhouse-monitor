@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { exec, q, q1 } from '../db.js';
+import { config } from '../config.js';
 import { audit, getGreenhouse, requireAuth } from '../auth.js';
 import { conflictOn, idParam, parse, optText, uuid, uuidList } from '../http.js';
 import { badRequest, notFound } from '../util.js';
@@ -49,6 +50,8 @@ export async function monitoringRoutes(app: FastifyInstance) {
   // ───────── Live updates (Server-Sent Events) ─────────
   app.get('/stream', { preHandler: requireAuth('farms.read') }, (req, reply) => {
     const user = req.user!;
+    // 204 tells EventSource to stop retrying; the web app then refreshes on a timer instead.
+    if (!config.liveStream) return reply.code(204).send();
     reply.hijack();
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',

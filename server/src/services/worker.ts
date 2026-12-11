@@ -21,6 +21,23 @@ export async function tickOnce(): Promise<number> {
   return effects.length;
 }
 
+let lastOpportunisticTick = 0;
+/**
+ * Serverless mode has no timers, so the periodic checks and the notification queue are driven
+ * by incoming traffic instead: at most once a minute, piggy-backed on dashboard views and sensor
+ * messages, plus the scheduled /cron/tick call. Between requests nothing runs.
+ */
+export async function maybeTick(minIntervalMs = 60_000): Promise<void> {
+  if (Date.now() - lastOpportunisticTick < minIntervalMs) return;
+  lastOpportunisticTick = Date.now();
+  try {
+    await tickOnce();
+    await dispatchPending();
+  } catch (err) {
+    workerState.lastError = `opportunistic: ${(err as Error).message}`;
+  }
+}
+
 /** Retention + partition housekeeping. Cheap enough to run hourly. */
 export async function runMaintenance(log: (msg: string) => void = () => undefined) {
   const settings = await q<{ key: string; value: number }>(`SELECT key, value FROM system_settings WHERE org_id IS NULL AND key LIKE 'retention.%'`);

@@ -11,7 +11,8 @@
     "seed": "tsx --env-file-if-exists=../.env src/cli/seed.ts",
     "simulate": "tsx --env-file-if-exists=../.env src/cli/simulate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:vercel": "node scripts/build-vercel.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

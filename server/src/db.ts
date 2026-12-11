@@ -14,7 +14,7 @@ export const pool = new pg.Pool({
   // Fail loudly instead of hanging if the pool is ever exhausted, and never let a forgotten
   // transaction hold locks for long.
   connectionTimeoutMillis: 10_000,
-  idle_in_transaction_session_timeout: 60_000,
+  ...(config.dbSessionTimeouts ? { idle_in_transaction_session_timeout: 60_000 } : {}),
 });
 pool.on('error', (err) => console.error('[db] idle client error', err.message));
 

@@ -15,7 +15,8 @@ import { newState, sample, type Scenario, type SimDevice } from '../services/sim
 import { computeVpd } from '../services/ingest.js';
 
 const reset = process.argv.includes('--reset');
-const root = path.resolve(process.cwd(), '..');
+// SEED_OUT_DIR lets a hosted demo be seeded without overwriting the local demo's credential files.
+const root = process.env.SEED_OUT_DIR ? path.resolve(process.env.SEED_OUT_DIR) : path.resolve(process.cwd(), '..');
 const DEMO_SLUGS = ['atlas-verde-demo', 'nile-delta-demo'];
 const HISTORY_DAYS = 14;
 const STEP_MIN = 10;

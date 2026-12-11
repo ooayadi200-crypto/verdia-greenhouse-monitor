@@ -3,8 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "description": "Verdia - multi-tenant smart greenhouse monitoring platform",
-  "workspaces": ["server", "web"],
-  "engines": { "node": ">=20.11" },
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
   "scripts": {
     "db:up": "docker compose up -d db",
     "db:down": "docker compose stop db",
@@ -17,6 +22,7 @@
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "test": "npm run test -w server",
-    "test:e2e": "npm run test:e2e -w web"
+    "test:e2e": "npm run test:e2e -w web",
+    "build:vercel": "npm run build -w web && npm run build:vercel -w server"
   }
 }
