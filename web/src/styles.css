@@ -106,7 +106,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   }
   .tab {
     position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    min-height: 60px; padding: 4px 2px; color: var(--ink-2); text-decoration: none; font-size: 0.68rem; font-weight: 500; text-align: center; line-height: 1.15; min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+    min-height: 60px; padding: 4px 2px; color: var(--ink-2); text-decoration: none; font-size: 0.66rem; font-weight: 500; text-align: center; line-height: 1.15; min-width: 0; overflow: hidden; hyphens: auto; overflow-wrap: break-word;
   }
   .tab.active { color: var(--brand); font-weight: 650; }
   :root[data-theme='dark'] .tab.active { color: var(--ink); }
